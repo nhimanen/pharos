@@ -8,3 +8,7 @@ target/
 .project
 .classpath
 .claude/
+
+# Internal design specs, plans, gate reports and agent notes: kept locally, not in git
+docs/superpowers/
+.superpowers/
