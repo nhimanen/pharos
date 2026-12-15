@@ -84,8 +84,9 @@ java -jar target/pharos-*.jar mcp-server        # Start MCP server (stdio JSON-R
 **User docs:** `README.md` is the entry point; long reference material lives in `docs/cluster.md`
 (multi-node), `docs/operator.md` (Kubernetes), `docs/docker.md` (the image) and `docs/embeddings.md`.
 Update them with any user-visible change (option names and defaults come from the code: `ClusterConfig`,
-`IndexConfig`, the picocli commands, `./pharos`, the CRD). `docs/superpowers/` holds internal design
-specs, plans and gate reports: never link them from user docs.
+`IndexConfig`, the picocli commands, `./pharos`, the CRD). `docs/superpowers/` (design
+specs, plans, gate reports) and `.superpowers/` are local-only and git-ignored: never commit them or
+link them from user docs.
 
 ```bash
 ./pharos search "query"           # Uses auto type-classification by default
@@ -122,7 +123,7 @@ Source files flow through four sequential stages:
 
 2. **Graph** (`graph/`) — the call graph and knowledge graph live in an embedded **ArcadeDB 26.11.1** database per project: `<index-dir>/<project>/callgraph-<gen>.arcadedb`, with `callgraph.current` naming the live generation (a full re-index builds a new generation and switches the pointer atomically, so searches are never disturbed). `CallGraphBuilder` / `KnowledgeGraphBuilder` turn parsed references into typed edges; `CallGraph` is the ArcadeDB store. `ArcadeDbSettings` turns off ArcadeDB 26's super-node promotion and index bloom filters so 1.11.x (ArcadeDB 25.1.1) can still open what this release writes — keep it that way unless a release deliberately breaks downgrades. A new database is closed and reopened right after creation (workaround for ArcadeDB #13441); damaged graphs from older releases are detected on open (`graphDamage`) and force a full run. Read paths go through the read-only `GraphView`; cluster readers serve `CompactGraph`, an immutable import of the published `graph.cgf.gz` (`CompactGraphWriter`). `ModuleGraphBuilder` maintains `~/.pharos/module-graph.arcadedb`; `CrossProjectLinker` the cross-project graph. `ProjectIndexManager.updateModuleGraph` detects the build system (first match wins: Maven → Gradle → Python → Node.js → CMake → Go) and every reader returns the shared `MavenPomReader.PomInfo` shape, so a new language's reader (e.g. `GoModReader` for `go.mod`) just joins that chain.
 
-3. **Embed** (`embedding/`) — Optional DJL + ONNX Runtime step that produces float vectors (768-dim for the default). Falls back to `NoOpEmbeddingProvider` when unavailable. **No default model:** embeddings are off until `pharos embeddings enable [--model granite-r2|jina-v2-code] [--force]` (`EmbeddingsCommand`, mirrored in `./pharos` as `embeddings`; `IndexConfig.presetProvider` holds the blocks) writes a provider to config.json; `disable` removes it, `status` reports it. granite-r2 is the *recommended* model (A/B: `docs/superpowers/gates/2026-11-16-embedding-ab.md`); nothing ever enables it implicitly, and enabling never downloads or embeds. `hf://owner/name@<sha>` pins a model revision (download URL and cache dir name include it).
+3. **Embed** (`embedding/`) — Optional DJL + ONNX Runtime step that produces float vectors (768-dim for the default). Falls back to `NoOpEmbeddingProvider` when unavailable. **No default model:** embeddings are off until `pharos embeddings enable [--model granite-r2|jina-v2-code] [--force]` (`EmbeddingsCommand`, mirrored in `./pharos` as `embeddings`; `IndexConfig.presetProvider` holds the blocks) writes a provider to config.json; `disable` removes it, `status` reports it. granite-r2 is the *recommended* model; nothing ever enables it implicitly, and enabling never downloads or embeds. `hf://owner/name@<sha>` pins a model revision (download URL and cache dir name include it).
 
 4. **Index** (`indexer/`) — `DocumentMapper` converts parsed objects to Lucene documents with `TextField` (BM25) and `KnnFloatVectorField` (vector search). `LuceneIndexer` manages per-project `FSDirectory` instances with cached `DirectoryReader`s.
 
